@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Can You See a Song's Mood? | Hwang Donguk</title>
+  <meta name="claude:search" content="Project page for a student data literacy project linking album cover colors, Spotify mood scores and song titles. It shows the motivation, data and methods, six result charts, discussion and references. Scrollable research project page, like an academic project website.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="index.html">← Home</a>
+    <a href="#motivation">Motivation</a>
+    <a href="#data">Data &amp; Methods</a>
+    <a href="#results">Results</a>
+    <a href="#discussion">Discussion</a>
+  </div>
+</nav>
+
+<header>
+  <div class="wrap">
+    <h1>Can You See a Song's Mood?</h1>
+    <p class="sub">Linking album covers (image), Spotify moods (numeric) and song titles (text)</p>
+    <p class="sub">Hwang Donguk (20260276) · EF1003 Data Literacy Foundation, Term Project 2 · KENTECH, 2026</p>
+    <div class="links">
+      <a class="btn" href="code.html">View the code</a>
+      <a class="btn" href="https://github.com/Synapse-07">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <figure>
+    <img src="img/mosaic.png" alt="986 squares, each the average color of one album cover, sorted from sad to happy songs" style="max-width:480px">
+    <figcaption>Each square = one album cover's average color (986 albums), sorted from sad songs (top) to happy songs (bottom).</figcaption>
+  </figure>
+
+  <section id="motivation">
+    <h2>1. Motivation &amp; Problem</h2>
+    <ul>
+      <li>We describe music with light words: a song "sounds dark" or "feels bright".</li>
+      <li>On streaming apps, we see the album cover before we hear the song.</li>
+      <li>So, <b>do designers really match the picture to the sound?</b></li>
+    </ul>
+    <div class="box">
+      <b>Q1.</b> Do happy songs have brighter, more colorful covers? (image + numeric)<br>
+      <b>Q2.</b> Do title words tell us the mood of the sound? (text + numeric)<br>
+      <b>Q3.</b> Has the mood of popular songs changed over time? (numeric)
+    </div>
+  </section>
+
+  <section id="data">
+    <h2>2. Dataset &amp; Methods</h2>
+    <div class="grid">
+      <div>
+        <h3>Data</h3>
+        <ul>
+          <li><b>Spotify songs</b> (TidyTuesday): 32,833 rows, 6 genres, <i>valence</i> (0 = sad, 1 = happy)</li>
+          <li><b>Album covers</b>: iTunes Search API (free, no key), 300 × 300 JPG</li>
+        </ul>
+        <h3>Cleaning</h3>
+        <ul>
+          <li>32,833 rows → 28,352 songs (no empty or repeated songs)</li>
+          <li>→ 21,606 albums (no compilations)</li>
+          <li>→ 1,350 sampled (225 per genre)</li>
+          <li>→ <b>986 covers</b> (same artist on iTunes)</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Methods</h3>
+        <ul>
+          <li><b>Image</b>: RGB → HSV with Pillow. Brightness = mean V, saturation = mean S</li>
+          <li><b>Text</b>: average valence of songs that use each title word (dictionary); VADER sentiment of each title</li>
+          <li><b>Numeric</b>: Pearson correlation r, happy (valence ≥ 0.6) vs sad (≤ 0.4) groups</li>
+        </ul>
+        <p>Two programs: <code>01_collect_covers.py</code> (collect + clean) and
+           <code>02_analyze_and_plot.py</code> (analyze + 6 charts, class <code>MoodAnalyzer</code>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>3. Results</h2>
+
+    <h3>Result 1 – Cover brightness vs song mood</h3>
+    <figure>
+      <img src="img/fig1_cover_scatter.jpg" alt="Scatter plot of 986 album covers placed by song valence and cover brightness with a slightly rising trend line">
+      <figcaption>Every cover placed by its song mood (x) and brightness (y).</figcaption>
+    </figure>
+    <p><span class="big">r = 0.13</span> &nbsp;The trend goes up, but only a little. Dark covers appear at every mood level.</p>
+
+    <h3>Result 2 – Happy vs sad albums</h3>
+    <div class="grid">
+      <figure><img src="img/fig3_happy_vs_sad.jpg" alt="Bar chart: sad albums brightness 0.50, saturation 0.32; happy albums brightness 0.56, saturation 0.34"></figure>
+      <div>
+        <p>Brightness: sad <b>0.50</b> → happy <b>0.56</b></p>
+        <p>Saturation: sad <b>0.32</b> → happy <b>0.34</b></p>
+        <p>Happy covers are a bit brighter, but the two groups overlap a lot.</p>
+      </div>
+    </div>
+
+    <h3>Result 3 – Cover color by genre</h3>
+    <figure>
+      <img src="img/fig2_color_barcode.jpg" alt="Color barcode: one stripe per album cover, one row per genre, sorted from sad to happy">
+      <figcaption>One stripe = one cover's average color, sorted sad → happy in each genre.</figcaption>
+    </figure>
+    <table>
+      <tr><th>Genre</th><th>Latin</th><th>Pop</th><th>R&amp;B</th><th>Rock</th><th>Rap</th><th>EDM</th></tr>
+      <tr><td>Mean valence</td><td>0.63</td><td>0.49</td><td>0.56</td><td>0.52</td><td>0.52</td><td>0.40</td></tr>
+      <tr><td>Mean brightness</td><td>0.59</td><td>0.57</td><td>0.55</td><td>0.51</td><td>0.51</td><td>0.47</td></tr>
+    </table>
+    <p>Latin is the happiest and brightest, EDM is the saddest and darkest. Pop has bright covers with an average mood.</p>
+
+    <h3>Result 4 – Title words</h3>
+    <figure>
+      <img src="img/fig4_word_clouds.jpg" alt="Two word clouds of sad-leaning and happy-leaning song title words">
+    </figure>
+    <p>Sad side: <i>lose, without, lost, alone</i>. Happy side: <i>girl, rock, amor, ride, hot</i>.</p>
+
+    <h3>Result 5 – Title sentiment vs actual sound</h3>
+    <div class="grid">
+      <figure><img src="img/fig6_title_sentiment.jpg" alt="Bar chart of mean valence by title sentiment: negative 0.497, neutral 0.512, positive 0.514"></figure>
+      <div>
+        <p>Negative titles <b>0.497</b> vs positive titles <b>0.514</b> – a gap of only 0.017.</p>
+        <p>74% of titles are neutral, and sad words over a dance beat are common in pop.</p>
+      </div>
+    </div>
+
+    <h3>Result 6 – Mood by decade</h3>
+    <figure>
+      <img src="img/fig5_decade_trend.jpg" alt="Line chart of mean valence by decade, about 0.6 until the 2000s and 0.47 in the 2010s" style="max-width:650px">
+    </figure>
+    <p>About 0.60 from the 1960s to the 2000s, then 0.47 in the 2010s.</p>
+  </section>
+
+  <section id="discussion">
+    <h2>4. Discussion &amp; Applications</h2>
+    <div class="grid">
+      <div>
+        <h3>What I learned</h3>
+        <ul>
+          <li>Cover brightness follows the sound only a little (r = 0.13).</li>
+          <li>The clearest pattern is between genres.</li>
+          <li>Title words show topics, not the sound.</li>
+          <li>Songs in this data got sadder after 2010.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Limitations</h3>
+        <ul>
+          <li>Average color ignores faces, text and layout.</li>
+          <li>Valence is Spotify's own model.</li>
+          <li>VADER reads English only.</li>
+          <li>Correlation is not causation – genre is behind many results.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Applications &amp; future work</h3>
+    <ul>
+      <li>Music apps could use cover color as a weak extra hint for mood playlists, together with genre.</li>
+      <li>Detect faces, objects and text on covers with OpenCV.</li>
+      <li>Use full lyrics instead of short titles.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. References &amp; Acknowledgement</h2>
+    <ul>
+      <li>Spotify songs data: <a href="https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-21">TidyTuesday 2020-01-21</a></li>
+      <li>Album covers: <a href="https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/index.html">iTunes Search API</a></li>
+      <li>C. J. Hutto and E. Gilbert, "VADER: A Parsimonious Rule-based Model for Sentiment Analysis of Social Media Text," ICWSM 2014. <a href="https://github.com/cjhutto/vaderSentiment">GitHub</a></li>
+      <li>Libraries: <a href="https://github.com/python-pillow/Pillow">Pillow</a>, <a href="https://github.com/pandas-dev/pandas">pandas</a>,
+          <a href="https://github.com/numpy/numpy">NumPy</a>, <a href="https://github.com/matplotlib/matplotlib">matplotlib</a>,
+          <a href="https://github.com/amueller/word_cloud">wordcloud</a></li>
+      <li>Thanks to Prof. Ukcheol Shin and the EF1003 Data Literacy Foundation class.</li>
+    </ul>
+  </section>
+
+</div>
+
+<footer>© 2026 Hwang Donguk · <a href="index.html">Back to home</a></footer>
+
+</body>
+</html>

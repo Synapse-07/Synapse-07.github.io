@@ -1,0 +1,84 @@
+/* Black & white style for all pages */
+body {
+  margin: 0;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Apple SD Gothic Neo", sans-serif;
+  color: #111;
+  background: #fff;
+  line-height: 1.65;
+  font-size: 16px;
+}
+a { color: #111; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { background: #111; color: #fff; text-decoration: none; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; }
+
+/* top bar (project page) */
+nav { background: #000; border-bottom: 1px solid #333; }
+nav .wrap { display: flex; flex-wrap: wrap; gap: 28px; padding-top: 14px; padding-bottom: 14px; }
+nav a { color: #fff; text-decoration: none; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; }
+nav a:hover { background: #fff; color: #000; }
+
+/* header: black block with big title */
+header { background: #000; color: #fff; padding: 80px 0 50px; }
+header h1 {
+  margin: 0 0 18px;
+  font-size: 64px; line-height: 0.95; font-weight: 900;
+  font-stretch: condensed; letter-spacing: -0.02em; text-transform: uppercase;
+}
+header .sub { margin: 0 0 4px; color: #aaa; font-size: 14px; letter-spacing: 0.05em; }
+header .links { margin-top: 28px; font-size: 13px; letter-spacing: 0.1em; }
+header .links a { color: #fff; margin-right: 22px; }
+header .links a:hover { background: #fff; color: #000; }
+
+/* sections: no boxes, just thin lines */
+section { margin: 0; padding: 40px 0; border-top: 1px solid #111; }
+section:first-child { border-top: none; }
+section h2 {
+  margin: 0 0 20px; font-size: 13px; font-weight: 700;
+  letter-spacing: 0.3em; text-transform: uppercase;
+}
+section h3 { font-size: 18px; margin: 24px 0 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+ul { padding-left: 18px; }
+li { margin-bottom: 10px; }
+.date { color: #777; font-size: 12px; letter-spacing: 0.15em; margin-left: 8px; white-space: nowrap; }
+.tag {
+  display: inline-block; border: 1px solid #111; padding: 4px 12px; margin: 4px 6px 4px 0;
+  font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+}
+
+/* project card on personal page */
+.card { display: flex; gap: 24px; align-items: center; border: 1px solid #111; padding: 16px; }
+.card img { width: 150px; filter: grayscale(100%); transition: filter .3s; }
+.card:hover img { filter: none; }
+.card h3 { margin: 0 0 6px; }
+
+/* project page */
+figure { margin: 26px 0; text-align: center; }
+figure img { max-width: 100%; border: 1px solid #111; }
+figcaption { color: #666; font-size: 12px; letter-spacing: 0.05em; margin-top: 8px; }
+.box { border: 1px solid #111; padding: 12px 18px; margin: 16px 0; }
+.big { font-size: 40px; font-weight: 900; color: #000; letter-spacing: -0.02em; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border-bottom: 1px solid #ccc; padding: 8px 10px; text-align: center; }
+th { background: #000; color: #fff; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; font-weight: 600; }
+.btn {
+  display: inline-block; border: 1px solid #fff; color: #fff; padding: 10px 20px; text-decoration: none;
+  font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; margin: 4px 10px 4px 0;
+}
+.btn:hover { background: #fff; color: #000; }
+section .btn { border-color: #111; color: #111; }
+section .btn:hover { background: #111; color: #fff; }
+footer {
+  background: #000; color: #888; text-align: center; padding: 30px 0;
+  font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+}
+
+.award-img { width: 200px; margin-top: 12px; border: 1px solid #111; filter: grayscale(100%); transition: filter .3s; }
+a:hover .award-img { filter: none; }
+a:hover:has(img) { background: none; }
+
+@media (max-width: 650px) {
+  header h1 { font-size: 42px; }
+  .grid { grid-template-columns: 1fr; }
+  .card { flex-direction: column; align-items: flex-start; }
+}

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Code | Hwang Donguk</title>
+  <meta name="claude:search" content="Source code page for a student data project on album covers and song moods. It shows two Python programs and a README as plain text. Simple code listing page.">
+  <link rel="stylesheet" href="style.css">
+  <style>pre{background:#000;color:#eee;padding:16px;overflow-x:auto;font-size:13px;line-height:1.45}</style>
+</head>
+<body>
+<nav><div class="wrap"><a href="index.html">Home</a><a href="proj2.html">← Project page</a></div></nav>
+<header><div class="wrap"><h1>Project Code</h1><p class="sub">Python 3 · pandas, numpy, Pillow, matplotlib, wordcloud, vaderSentiment</p></div></header>
+<div class="wrap">
+<section><h2>01_collect_covers.py</h2><p>Data collection &amp; cleaning: Spotify songs → albums → iTunes covers.</p><pre><code># Program: Collect Album Covers (Data Collection &amp; Cleaning)
+# Author: Hwang Donguk (20260276)
+# Description: Cleans the Spotify song data, makes one row per album,
+#              and downloads each album cover from the iTunes Search API.
+
+import os, json, time, urllib.request, urllib.parse
+import pandas as pd
+
+os.makedirs(&quot;data/covers&quot;, exist_ok=True)
+
+# Step 1: load the raw data and remove empty or repeated songs
+songs = pd.read_csv(&quot;data/spotify_songs.csv&quot;)
+songs = songs.dropna(subset=[&quot;track_name&quot;, &quot;track_artist&quot;, &quot;track_album_name&quot;]).drop_duplicates(subset=&quot;track_id&quot;)
+print(&quot;clean songs:&quot;, len(songs))
+
+# Step 2: one row per album (mood = average of its songs), no compilation albums
+albums = songs.groupby(&quot;track_album_id&quot;).agg(album=(&quot;track_album_name&quot;, &quot;first&quot;), artist=(&quot;track_artist&quot;, &quot;first&quot;),
+                                             genre=(&quot;playlist_genre&quot;, &quot;first&quot;), valence=(&quot;valence&quot;, &quot;mean&quot;),
+                                             energy=(&quot;energy&quot;, &quot;mean&quot;)).reset_index()
+for word in [&quot;hits&quot;, &quot;best of&quot;, &quot;vol.&quot;, &quot;playlist&quot;, &quot;collection&quot;]:
+    albums = albums[~albums[&quot;album&quot;].str.lower().str.contains(word, regex=False)]
+sample = albums.groupby(&quot;genre&quot;).sample(n=225, random_state=42)    # 225 x 6 genres = 1350 albums
+print(&quot;albums:&quot;, len(albums), &quot;/ sampled:&quot;, len(sample))
+
+# Step 3: search each album on iTunes and save the cover (only when the artist is the same)
+found = []
+for row in sample.itertuples():
+    name = row.album.split(&quot;(&quot;)[0].split(&quot;[&quot;)[0].split(&quot; - &quot;)[0].strip()
+    query = urllib.parse.urlencode({&quot;term&quot;: row.artist + &quot; &quot; + name, &quot;entity&quot;: &quot;album&quot;, &quot;limit&quot;: 1})
+    try:
+        result = json.loads(urllib.request.urlopen(&quot;https://itunes.apple.com/search?&quot; + query).read())[&quot;results&quot;]
+    except Exception as error:
+        print(&quot;request failed, wait 30 s:&quot;, error)
+        time.sleep(30)
+        continue
+    if len(result) &gt; 0 and row.artist.lower() in result[0][&quot;artistName&quot;].lower():
+        urllib.request.urlretrieve(result[0][&quot;artworkUrl100&quot;].replace(&quot;100x100&quot;, &quot;300x300&quot;),
+                                   &quot;data/covers/&quot; + row.track_album_id + &quot;.jpg&quot;)
+        found.append([row.track_album_id, row.track_album_id + &quot;.jpg&quot;])
+        print(len(found), row.artist, &quot;-&quot;, name)
+    time.sleep(3)   # iTunes allows about 20 requests per minute
+
+# Step 4: save the processed table (only albums that have a cover)
+covers = pd.DataFrame(found, columns=[&quot;track_album_id&quot;, &quot;cover_file&quot;])
+sample.merge(covers, on=&quot;track_album_id&quot;).to_csv(&quot;data/albums_with_covers.csv&quot;, index=False)
+print(&quot;done! albums with covers:&quot;, len(covers))
+</code></pre></section>
+<section><h2>02_analyze_and_plot.py</h2><p>Analysis &amp; visualization: cover colors, title words, sentiment, 6 charts.</p><pre><code># Program: Do Happy Songs Have Bright Album Covers? (Analysis &amp; Visualization)
+# Author: Hwang Donguk (20260276)
+# Description: Links album covers (image), Spotify moods (numeric) and song titles (text),
+#              prints the results and saves 6 charts in the results folder.
+
+import os, numpy as np, pandas as pd, matplotlib.pyplot as plt
+from PIL import Image
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox
+from wordcloud import WordCloud
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+
+STOP_WORDS = [&quot;the&quot;, &quot;and&quot;, &quot;you&quot;, &quot;your&quot;, &quot;feat&quot;, &quot;remix&quot;, &quot;edit&quot;, &quot;mix&quot;, &quot;with&quot;, &quot;for&quot;, &quot;are&quot;, &quot;get&quot;, &quot;got&quot;,
+              &quot;that&quot;, &quot;this&quot;, &quot;i&#x27;m&quot;, &quot;it&#x27;s&quot;, &quot;don&#x27;t&quot;, &quot;can&#x27;t&quot;, &quot;que&quot;, &quot;por&quot;, &quot;como&quot;]
+BLUE, ORANGE = &quot;#4C6A92&quot;, &quot;#F2A541&quot;
+
+
+class MoodAnalyzer:
+    # Step 1: load the processed albums and the clean song list
+    def __init__(self):
+        self.albums = pd.read_csv(&quot;data/albums_with_covers.csv&quot;)
+        self.songs = pd.read_csv(&quot;data/spotify_songs.csv&quot;).dropna(subset=[&quot;track_name&quot;]).drop_duplicates(subset=&quot;track_id&quot;)
+        self.songs[&quot;title&quot;] = self.songs[&quot;track_name&quot;].str.lower().str.split(&quot; - &quot;).str[0].str.split(&quot;(&quot;).str[0]
+        os.makedirs(&quot;results&quot;, exist_ok=True)
+
+    # Step 2: image -&gt; numbers (HSV: S = saturation, V = brightness) and average color
+    def cover_features(self):
+        hsv_list, self.colors, self.small_covers = [], [], []
+        for file_name in self.albums[&quot;cover_file&quot;]:
+            img = Image.open(&quot;data/covers/&quot; + file_name).convert(&quot;RGB&quot;).resize((64, 64))
+            hsv_list.append((np.array(img.convert(&quot;HSV&quot;)) / 255).mean(axis=(0, 1)))
+            self.colors.append(np.array(img).mean(axis=(0, 1)) / 255)
+            self.small_covers.append(img.resize((16, 16)))
+        self.albums[&quot;saturation&quot;] = [hsv[1] for hsv in hsv_list]
+        self.albums[&quot;brightness&quot;] = [hsv[2] for hsv in hsv_list]
+
+    # Step 3: text -&gt; average mood of the songs that use each title word (40+ songs)
+    def word_mood(self):
+        total, count = {}, {}
+        for title, valence in zip(self.songs[&quot;title&quot;], self.songs[&quot;valence&quot;]):
+            for word in set(title.split()):
+                word = word.strip(&quot;.,!?\&quot;&#x27;&quot;)
+                if len(word) &gt; 2 and word not in STOP_WORDS:
+                    total[word] = total.get(word, 0) + valence
+                    count[word] = count.get(word, 0) + 1
+        moods = {w: total[w] / count[w] for w in count if count[w] &gt;= 40}
+        return sorted(moods, key=moods.get), count
+
+    # Step 4: text -&gt; VADER sentiment of each title (negative / neutral / positive)
+    def title_sentiment(self):
+        vader = SentimentIntensityAnalyzer()
+        groups = {&quot;Negative&quot;: [], &quot;Neutral&quot;: [], &quot;Positive&quot;: []}
+        for title, valence in zip(self.songs[&quot;title&quot;], self.songs[&quot;valence&quot;]):
+            score = vader.polarity_scores(title)[&quot;compound&quot;]
+            name = &quot;Negative&quot; if score &lt; -0.05 else &quot;Positive&quot; if score &gt; 0.05 else &quot;Neutral&quot;
+            groups[name].append(valence)
+        return groups
+
+
+def save(fig, name):
+    fig.savefig(&quot;results/&quot; + name + &quot;.png&quot;, dpi=200, bbox_inches=&quot;tight&quot;)
+
+
+# Step 5: run the analysis and print the numbers
+analyzer = MoodAnalyzer()
+analyzer.cover_features()
+albums = analyzer.albums
+albums.drop(columns=&quot;cover_file&quot;).to_csv(&quot;results/album_features.csv&quot;, index=False)
+r = albums[&quot;valence&quot;].corr(albums[&quot;brightness&quot;])
+print(&quot;albums:&quot;, len(albums), &quot;| valence vs brightness r =&quot;, round(r, 3),
+      &quot;| valence vs saturation r =&quot;, round(albums[&quot;valence&quot;].corr(albums[&quot;saturation&quot;]), 3))
+print(albums.groupby(&quot;genre&quot;)[[&quot;valence&quot;, &quot;brightness&quot;, &quot;saturation&quot;]].mean().round(3))
+words, word_count = analyzer.word_mood()
+print(&quot;saddest words:&quot;, words[:8], &quot;\nhappiest words:&quot;, words[-8:])
+groups = analyzer.title_sentiment()
+for name in groups:
+    print(f&quot;{name} titles: {len(groups[name])} songs, mean valence = {np.mean(groups[name]):.3f}&quot;)
+
+# Chart 1: every cover placed by music mood (x) and cover brightness (y)
+fig, ax = plt.subplots(figsize=(12, 7))
+for cover, x, y in zip(analyzer.small_covers, albums[&quot;valence&quot;], albums[&quot;brightness&quot;]):
+    ax.add_artist(AnnotationBbox(OffsetImage(cover), (x, y), frameon=False))
+slope, start = np.polyfit(albums[&quot;valence&quot;], albums[&quot;brightness&quot;], 1)
+ax.plot([0, 1], [start, start + slope], color=&quot;crimson&quot;, lw=3, label=f&quot;trend line (r = {r:.2f})&quot;)
+ax.set(xlim=(0, 1), ylim=(0, 1), xlabel=&quot;Song mood: valence (0 = sad, 1 = happy)&quot;,
+       ylabel=&quot;Cover brightness (0 = black, 1 = white)&quot;, title=&quot;Every album cover, placed by its music mood&quot;)
+ax.legend()
+save(fig, &quot;fig1_cover_scatter&quot;)
+
+# Chart 2: color barcode - one stripe = one cover&#x27;s average color, sorted sad -&gt; happy
+genres = sorted(albums[&quot;genre&quot;].unique())
+fig, axes = plt.subplots(len(genres), 1, figsize=(12, 6))
+for ax, genre in zip(axes, genres):
+    part = albums[albums[&quot;genre&quot;] == genre].sort_values(&quot;valence&quot;)
+    ax.imshow([[analyzer.colors[k] for k in part.index]], aspect=&quot;auto&quot;)
+    ax.set(xticks=[], yticks=[])
+    ax.set_ylabel(genre, rotation=0, ha=&quot;right&quot;, va=&quot;center&quot;, fontsize=12)
+axes[0].set_title(&quot;Average cover color of each album, by genre (sad songs → happy songs)&quot;)
+save(fig, &quot;fig2_color_barcode&quot;)
+
+# Chart 3: happy vs sad albums - mean brightness and saturation
+happy, sad = albums[albums[&quot;valence&quot;] &gt;= 0.6], albums[albums[&quot;valence&quot;] &lt;= 0.4]
+table = pd.DataFrame({f&quot;Sad (valence ≤ 0.4, n={len(sad)})&quot;: sad[[&quot;brightness&quot;, &quot;saturation&quot;]].mean(),
+                      f&quot;Happy (valence ≥ 0.6, n={len(happy)})&quot;: happy[[&quot;brightness&quot;, &quot;saturation&quot;]].mean()})
+ax = table.plot.bar(color=[BLUE, ORANGE], rot=0, ylim=(0, 1), figsize=(7, 5), title=&quot;Covers of happy vs sad albums&quot;)
+for bars in ax.containers:
+    ax.bar_label(bars, fmt=&quot;%.2f&quot;)
+save(ax.figure, &quot;fig3_happy_vs_sad&quot;)
+
+# Chart 4: word clouds of the 30 saddest and 30 happiest title words (size = how often used)
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+for ax, side, color in [(axes[0], words[:30], BLUE), (axes[1], words[-30:], ORANGE)]:
+    cloud = WordCloud(width=700, height=450, background_color=&quot;white&quot;, color_func=lambda *a, **k: color)
+    ax.imshow(cloud.generate_from_frequencies({w: word_count[w] for w in side}))
+    ax.axis(&quot;off&quot;)
+axes[0].set_title(&quot;Sad-leaning title words&quot;, fontsize=15)
+axes[1].set_title(&quot;Happy-leaning title words&quot;, fontsize=15)
+save(fig, &quot;fig4_word_clouds&quot;)
+
+# Chart 5: time trend - mean song mood by release decade (decades with 100+ songs)
+decade = analyzer.songs[&quot;track_album_release_date&quot;].str[:3] + &quot;0s&quot;
+by_decade = analyzer.songs.groupby(decade)[&quot;valence&quot;].agg([&quot;count&quot;, &quot;mean&quot;])
+by_decade = by_decade[by_decade[&quot;count&quot;] &gt;= 100]
+fig, ax = plt.subplots(figsize=(9, 5))
+by_decade[&quot;mean&quot;].plot(ax=ax, marker=&quot;o&quot;, color=ORANGE, lw=2.5, ylim=(0.3, 0.8),
+                       xlabel=&quot;Release decade&quot;, ylabel=&quot;Mean valence&quot;, title=&quot;Are songs getting sadder?&quot;)
+save(fig, &quot;fig5_decade_trend&quot;)
+
+# Chart 6: does a positive title mean a happy sound? (VADER vs Spotify valence)
+means = [np.mean(groups[name]) for name in groups]
+fig, ax = plt.subplots(figsize=(7, 5))
+bars = ax.bar(list(groups), means, color=[BLUE, &quot;lightgray&quot;, ORANGE])
+ax.bar_label(bars, labels=[f&quot;{m:.3f}\n(n={len(groups[g])})&quot; for m, g in zip(means, groups)])
+ax.set(ylim=(0, 0.7), xlabel=&quot;Title sentiment (VADER)&quot;, ylabel=&quot;Mean song valence&quot;, title=&quot;Title words vs actual sound&quot;)
+save(fig, &quot;fig6_title_sentiment&quot;)
+print(&quot;6 charts saved in results/&quot;)
+</code></pre></section>
+<section><h2>README.txt</h2><pre><code>EF1003 Project 2 - Do Happy Songs Have Bright Album Covers?
+Hwang Donguk (20260276)
+
+
+1. What is this project?
+   I wanted to check if the mood of a song shows up in its album cover.
+   I used three kinds of data about the same songs:
+   - numbers : Spotify &quot;valence&quot; (0 = sad, 1 = happy) and energy
+   - images  : album covers (brightness, saturation, average color)
+   - text    : song titles (mood of each word, VADER sentiment)
+
+
+2. Files
+   01_collect_covers.py         cleans the Spotify data and downloads album covers from iTunes
+   02_analyze_and_plot.py       analyzes the data and saves 6 charts
+   data/spotify_songs.csv       raw song data (32,833 rows)
+   data/covers/                 raw album covers (986 jpg files)
+   data/albums_with_covers.csv  cleaned table (one row per album that has a cover)
+   results/album_features.csv   cleaned table + brightness and saturation of each cover
+   results/fig1 ~ fig6          charts
+
+
+3. How to run
+   pip3 install pandas numpy pillow matplotlib wordcloud vaderSentiment
+   cd EF1003_Proj02_20260276_HwangDonguk
+   python3 02_analyze_and_plot.py
+
+   It prints the results and saves the charts in the results folder.
+   The covers are already in data/covers, so you don&#x27;t need to run 01.
+   (01 downloads everything again. It takes about 70 minutes because
+    iTunes only allows about 20 searches per minute.)
+
+
+4. Where the data comes from
+   - Spotify songs: TidyTuesday 2020-01-21
+     https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-21
+   - Album covers: iTunes Search API (free, no key needed)
+     https://itunes.apple.com/search?term=&lt;artist album&gt;&amp;entity=album&amp;limit=1
+
+
+5. How I cleaned the data
+   - removed songs with no title/artist/album, and songs that appear twice
+   - made one row per album (average valence of its songs)
+   - removed compilation albums like &quot;Greatest Hits&quot; or &quot;Vol. 2&quot;
+   - picked 225 albums from each genre (1,350 in total)
+   - kept a cover only when iTunes found the same artist -&gt; 986 covers
+   - titles: lowercase, cut &quot;(feat. ...)&quot; and &quot;- Remix&quot;, removed common words like &quot;the&quot;, &quot;you&quot;
+
+
+6. How the libraries work (I checked their source code on GitHub)
+   - Pillow: convert(&quot;HSV&quot;) uses V = max(R, G, B) as brightness and
+     S = (max - min) / max as saturation. I tested (200, 100, 50) -&gt; (14, 191, 200).
+   - pandas: corr() gives the Pearson r = cov(x, y) / (std of x * std of y).
+   - numpy: polyfit(x, y, 1) finds the best straight line (least squares).
+   - vaderSentiment: it has 7,520 words scored by people. It adds up the scores
+     and changes the total to -1 ~ +1 with sum / sqrt(sum^2 + 15).
+   - wordcloud: a bigger weight makes a bigger word, and it puts the words
+     where they don&#x27;t overlap.
+   - matplotlib: OffsetImage + AnnotationBbox draw a small cover at each point of chart 1.
+</code></pre></section>
+</div>
+<footer>© 2026 Hwang Donguk · <a href="proj2.html">Back to project</a></footer>
+</body>
+</html>
